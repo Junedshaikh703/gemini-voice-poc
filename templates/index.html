@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini TTS &amp; STT — Standalone POC</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>Gemini TTS &amp; STT Studio</h1>
+        <p class="subtitle">Standalone POC · <code>gemini-3.8-flash-tts</code> &amp; <code>gemini-3.5-transcribe</code> (v1beta)</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div id="env-status" class="status-pill status-warn">Checking API key...</div>
+      <div class="key-input-group" title="Optional: override or supply an API key for this browser session only (never saved to disk)">
+        <input id="session-api-key" type="password" placeholder="Optional session GEMINI_API_KEY" autocomplete="off" />
+        <button id="toggle-key-vis" type="button" class="btn-ghost btn-sm">Show</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- ==================== TTS PANEL ==================== -->
+    <section class="panel" id="tts-panel">
+      <div class="panel-header">
+        <div>
+          <span class="badge badge-tts">TEXT TO SPEECH</span>
+          <h2>Speech Generation</h2>
+        </div>
+        <div class="segmented" role="tablist">
+          <button type="button" class="seg-btn active" data-tts-mode="single">Single Speaker</button>
+          <button type="button" class="seg-btn" data-tts-mode="multi">Multi-Speaker</button>
+        </div>
+      </div>
+
+      <div class="preset-bar">
+        <span class="preset-label">Quick Demos:</span>
+        <div id="tts-presets" class="preset-chips"></div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="tts-model">Model</label>
+          <select id="tts-model"></select>
+        </div>
+        <div class="field">
+          <label for="tts-format">Audio Format</label>
+          <select id="tts-format">
+            <option value="audio/wav" selected>WAV (Lossless PCM)</option>
+            <option value="audio/mp3">MP3 (Compact)</option>
+            <option value="audio/ogg_opus">OGG Opus</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="tts-language">Language / Accent Hint</label>
+          <select id="tts-language">
+            <option value="">Auto-detect (Recommended for Hinglish)</option>
+            <option value="en-US">English (US)</option>
+            <option value="en-IN">English (India)</option>
+            <option value="hi-IN">Hindi (India)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Single Speaker Controls -->
+      <div id="tts-single-controls">
+        <div class="form-grid">
+          <div class="field">
+            <div class="label-row">
+              <label for="tts-voice">Voice (30 Studio Prebuilt)</label>
+              <button id="load-extended-voices" type="button" class="btn-link">+ Load Extended Library</button>
+            </div>
+            <select id="tts-voice"></select>
+          </div>
+          <div class="field">
+            <label for="tts-style-preset">Speaking Style / Emotion</label>
+            <select id="tts-style-preset"></select>
+          </div>
+          <div class="field">
+            <label for="tts-pace">Speaking Pace</label>
+            <select id="tts-pace"></select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="tts-custom-style">Custom Style Direction <span class="muted">(optional — overrides style preset)</span></label>
+          <input id="tts-custom-style" type="text" placeholder="e.g. warm Indian radio host, slightly excited with crisp Hindi pronunciation" />
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="tts-text">Text to Speak <span class="muted">(verbatim text + optional vocal tags)</span></label>
+            <span id="tts-char-count" class="muted">0 chars</span>
+          </div>
+          <div id="vocal-cue-bar" class="cue-bar"></div>
+          <textarea id="tts-text" rows="5" placeholder="Enter English, Hindi (देवनागरी), or Hinglish text here..."></textarea>
+        </div>
+      </div>
+
+      <!-- Multi Speaker Controls -->
+      <div id="tts-multi-controls" class="hidden">
+        <div class="speakers-row">
+          <div class="speaker-card">
+            <h4>Speaker 1</h4>
+            <div class="inline-fields">
+              <input id="sp1-name" type="text" value="Aarav" placeholder="Name" />
+              <select id="sp1-voice"></select>
+            </div>
+          </div>
+          <div class="speaker-card">
+            <h4>Speaker 2</h4>
+            <div class="inline-fields">
+              <input id="sp2-name" type="text" value="Meera" placeholder="Name" />
+              <select id="sp2-voice"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="label-row" style="margin-top: 12px;">
+          <label>Dialogue Turns</label>
+          <button id="add-turn-btn" type="button" class="btn-ghost btn-sm">+ Add Turn</button>
+        </div>
+        <div id="turns-container" class="turns-list"></div>
+      </div>
+
+      <div class="actions-row">
+        <button id="tts-generate-btn" type="button" class="btn-primary">
+          <span class="btn-label">Generate Speech</span>
+        </button>
+        <span id="tts-status" class="status-text"></span>
+      </div>
+
+      <div id="tts-error" class="alert alert-error hidden"></div>
+
+      <div id="tts-result" class="result-card hidden">
+        <div class="result-header">
+          <h3>Generated Audio</h3>
+          <div class="result-actions">
+            <a id="tts-download-btn" class="btn-secondary btn-sm" download="gemini-tts.wav">Download Audio</a>
+            <button id="tts-to-stt-btn" type="button" class="btn-ghost btn-sm">Send to STT &rarr;</button>
+          </div>
+        </div>
+        <audio id="tts-audio-player" controls></audio>
+        <div id="tts-metrics" class="metrics-strip"></div>
+      </div>
+    </section>
+
+    <!-- ==================== STT PANEL ==================== -->
+    <section class="panel" id="stt-panel">
+      <div class="panel-header">
+        <div>
+          <span class="badge badge-stt">SPEECH TO TEXT</span>
+          <h2>Audio Transcription</h2>
+        </div>
+        <div class="segmented" role="tablist">
+          <button type="button" class="seg-btn active" data-stt-source="upload">Upload File</button>
+          <button type="button" class="seg-btn" data-stt-source="mic">Record Mic</button>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="stt-model">Model</label>
+          <select id="stt-model"></select>
+        </div>
+        <div class="field" id="stt-mode-wrap">
+          <label for="stt-mode">Transcription Mode</label>
+          <select id="stt-mode">
+            <option value="verbatim" selected>Verbatim (Exact + Diarization/Timestamps)</option>
+            <option value="smart">Smart (Clean formatting, removes fillers)</option>
+          </select>
+        </div>
+        <div class="field" id="stt-lang-wrap">
+          <label for="stt-language-hints">Language Hints</label>
+          <select id="stt-language-hints">
+            <option value="" selected>Auto-detect (85+ languages &amp; code-switching)</option>
+            <option value="hi-IN,en-IN">Hinglish (Hindi + Indian English)</option>
+            <option value="hi-IN">Hindi (hi-IN)</option>
+            <option value="en-IN">English (India)</option>
+            <option value="en-US">English (US)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Dedicated STT Options -->
+      <div id="stt-transcribe-options">
+        <div class="toggle-row">
+          <label class="checkbox-pill">
+            <input id="stt-diarization" type="checkbox" checked />
+            <span>Speaker Diarization</span>
+          </label>
+          <label class="checkbox-pill">
+            <input id="stt-timestamps" type="checkbox" checked />
+            <span>Word-Level Timestamps</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="stt-vocab">Custom Vocabulary / Speech Biasing <span class="muted">(comma-separated, up to 1,000 terms)</span></label>
+          <input id="stt-vocab" type="text" placeholder="e.g. Gemini, Kubernetes, Bengaluru, SynthID" />
+          <p id="stt-constraint-note" class="hint-text hidden"></p>
+        </div>
+      </div>
+
+      <!-- General Multimodal Prompt (shown only for gemini-3.5-flash) -->
+      <div id="stt-multimodal-options" class="field hidden">
+        <label for="stt-prompt">Multimodal Audio Prompt</label>
+        <input id="stt-prompt" type="text" value="Transcribe this audio accurately in its original language(s), preserving Hindi Devanagari and English words as spoken." />
+      </div>
+
+      <!-- Upload Audio Box -->
+      <div id="stt-upload-area" class="dropzone">
+        <input id="stt-file-input" type="file" accept="audio/*" hidden />
+        <div class="dropzone-inner">
+          <p class="dropzone-title">Drop an audio file here or <button id="stt-browse-btn" type="button" class="btn-link">browse files</button></p>
+          <p class="muted">Supports WAV, MP3, WebM, OGG, M4A, FLAC, AAC (inline &le; 13 MB, auto Files API up to 50 MB)</p>
+        </div>
+      </div>
+
+      <!-- Microphone Recorder -->
+      <div id="stt-mic-area" class="mic-box hidden">
+        <div class="mic-controls">
+          <button id="mic-record-btn" type="button" class="btn-danger">Start Recording</button>
+          <button id="mic-stop-btn" type="button" class="btn-secondary" disabled>Stop</button>
+          <span id="mic-timer" class="timer">00:00</span>
+        </div>
+        <div class="meter-track"><div id="mic-meter-fill" class="meter-fill"></div></div>
+        <p class="muted">Records clean 16 kHz mono WAV directly in your browser using Web Audio API.</p>
+      </div>
+
+      <!-- Active Audio Preview -->
+      <div id="stt-audio-preview" class="preview-card hidden">
+        <div class="label-row">
+          <span id="stt-audio-meta" class="file-meta">No audio loaded</span>
+          <button id="stt-clear-audio" type="button" class="btn-ghost btn-sm">Clear</button>
+        </div>
+        <audio id="stt-audio-player" controls></audio>
+      </div>
+
+      <div class="actions-row">
+        <button id="stt-transcribe-btn" type="button" class="btn-primary" disabled>
+          <span class="btn-label">Transcribe Audio</span>
+        </button>
+        <span id="stt-status" class="status-text"></span>
+      </div>
+
+      <div id="stt-error" class="alert alert-error hidden"></div>
+      <div id="stt-warning" class="alert alert-warn hidden"></div>
+
+      <div id="stt-result" class="result-card hidden">
+        <div class="result-header">
+          <h3>Transcription Output</h3>
+          <button id="stt-copy-btn" type="button" class="btn-ghost btn-sm">Copy Text</button>
+        </div>
+
+        <div id="stt-transcript-text" class="transcript-box"></div>
+
+        <div id="stt-segments-wrap" class="sub-result hidden">
+          <h4>Speaker Diarization</h4>
+          <div id="stt-segments-list" class="segments-list"></div>
+        </div>
+
+        <div id="stt-words-wrap" class="sub-result hidden">
+          <h4>Word-Level Timestamps <span class="muted">(click any word to seek audio)</span></h4>
+          <div id="stt-words-list" class="words-cloud"></div>
+        </div>
+
+        <div id="stt-metrics" class="metrics-strip"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Built with official <code>google-genai</code> Python SDK (<code>v1beta</code> Interactions API) · SynthID audio watermarking active on Gemini TTS outputs.</span>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
